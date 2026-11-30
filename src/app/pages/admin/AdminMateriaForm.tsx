@@ -73,7 +73,6 @@ type MateriaInterview = {
   tags?: string[];
   publicationStatus?: "draft" | "approved" | "published";
   publicationDate?: string;
-  editorialNotes?: string;
 };
 
 type MateriaGaleriaItem = {
@@ -1674,7 +1673,6 @@ export function AdminMateriaForm() {
                     <label className="block text-sm">Status editorial<select value={interview.publicationStatus || "draft"} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, publicationStatus:e.target.value as MateriaInterview["publicationStatus"]} : item))} className="mt-1 h-10 w-full rounded-md border px-3"><option value="draft">Rascunho</option><option value="approved">Aprovada</option><option value="published">Publicada</option></select></label>
                     <label className="block text-sm">Data de publicação<input type="date" value={interview.publicationDate || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, publicationDate:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
                   </div>
-                  <label className="block text-sm">Notas editoriais internas<textarea value={interview.editorialNotes || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, editorialNotes:e.target.value} : item))} className="mt-1 min-h-20 w-full rounded-md border p-3" placeholder="Anotações internas da equipe. Não inserir informações sensíveis desnecessárias." /></label>
                   <label className="block text-sm font-medium">Formato<select value={interview.format} onChange={(event) => setInterviews((items) => items.map((item) => item.id === interview.id ? { ...item, format: event.target.value as MateriaInterview["format"] } : item))} className="mt-1 h-10 w-full rounded-md border px-3"><option value="text">Texto, com perguntas e respostas</option><option value="youtube">Vídeo do YouTube</option><option value="audio">Áudio anexado</option></select></label>
                   <div className="space-y-2">
                     <span className="block text-sm font-medium">Capa da entrevista</span>
