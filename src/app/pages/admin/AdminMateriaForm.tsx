@@ -57,6 +57,22 @@ type MateriaInterview = {
   thumbnailUrl?: string;
   thumbnailDriveFileId?: string | null;
   questions: Array<{ question: string; answer: string }>;
+  intervieweeName?: string;
+  role?: string;
+  theme?: string;
+  community?: string;
+  municipality?: string;
+  interviewDate?: string;
+  interviewer?: string;
+  authorship?: string;
+  youtubeLinks?: string[];
+  chapters?: Array<{ title: string; timecode: string }>;
+  quotes?: Array<{ text: string; timecode: string }>;
+  seoTitle?: string;
+  seoDescription?: string;
+  tags?: string[];
+  publicationStatus?: "draft" | "approved" | "published";
+  publicationDate?: string;
 };
 
 type MateriaGaleriaItem = {
@@ -1629,6 +1645,34 @@ export function AdminMateriaForm() {
                 <div key={interview.id} className="space-y-3 rounded-lg border p-4">
                   <div className="flex items-center justify-between gap-2"><h3 className="font-medium">Entrevista {interviewIndex + 1}</h3><button type="button" className="rounded-md border px-3 py-1.5 text-sm text-destructive" onClick={() => setInterviews((items) => items.filter((item) => item.id !== interview.id))}>Remover</button></div>
                   <input aria-label="Título da entrevista" value={interview.title} onChange={(event) => setInterviews((items) => items.map((item) => item.id === interview.id ? { ...item, title: event.target.value } : item))} className="h-10 w-full rounded-md border px-3" placeholder="Ex.: Entrevista com Maria Kalunga" />
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block text-sm">Pessoa entrevistada<input value={interview.intervieweeName || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, intervieweeName:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Função / identificação<input value={interview.role || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, role:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Tema<input value={interview.theme || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, theme:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Comunidade / território<input value={interview.community || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, community:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Município<input value={interview.municipality || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, municipality:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Data da entrevista<input type="date" value={interview.interviewDate || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, interviewDate:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Entrevistador(a)<input value={interview.interviewer || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, interviewer:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Autoria / produção<input value={interview.authorship || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, authorship:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                  </div>
+                  <label className="block text-sm">Links de vídeos adicionais (um link por linha)
+                    <textarea value={(interview.youtubeLinks || []).join("\n")} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, youtubeLinks:e.target.value.split(/\n+/).map(v=>v.trim()).filter(Boolean)} : item))} className="mt-1 min-h-20 w-full rounded-md border p-3" placeholder="Cole os links do YouTube, um por linha." />
+                  </label>
+                  <label className="block text-sm">Capítulos (um por linha: minutagem | título)
+                    <textarea value={(interview.chapters || []).map(c => `${c.timecode} | ${c.title}`).join("\n")} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, chapters:e.target.value.split(/\n+/).map(line=>{const [timecode,...title]=line.split("|");return {timecode:(timecode||"").trim(),title:title.join("|").trim()};}).filter(c=>c.timecode&&c.title)} : item))} className="mt-1 min-h-20 w-full rounded-md border p-3" placeholder="00:00 | Apresentação" />
+                  </label>
+                  <label className="block text-sm">Citações destacadas (uma por linha; minutagem opcional: texto | 00:00)
+                    <textarea value={(interview.quotes || []).map(q => q.timecode ? `${q.text} | ${q.timecode}` : q.text).join("\n")} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, quotes:e.target.value.split(/\n+/).map(line=>{const parts=line.split("|");return {text:(parts[0]||"").trim(),timecode:(parts[1]||"").trim()};}).filter(q=>q.text)} : item))} className="mt-1 min-h-24 w-full rounded-md border p-3" placeholder="Citação fiel da entrevista | 00:00" />
+                  </label>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block text-sm">Título SEO<input value={interview.seoTitle || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, seoTitle:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                    <label className="block text-sm">Tags (separadas por vírgula)<input value={(interview.tags || []).join(", ")} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, tags:e.target.value.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean)} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                  </div>
+                  <label className="block text-sm">Descrição SEO<textarea value={interview.seoDescription || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, seoDescription:e.target.value} : item))} className="mt-1 min-h-16 w-full rounded-md border p-3" /></label>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="block text-sm">Status editorial<select value={interview.publicationStatus || "draft"} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, publicationStatus:e.target.value as MateriaInterview["publicationStatus"]} : item))} className="mt-1 h-10 w-full rounded-md border px-3"><option value="draft">Rascunho</option><option value="approved">Aprovada</option><option value="published">Publicada</option></select></label>
+                    <label className="block text-sm">Data de publicação<input type="date" value={interview.publicationDate || ""} onChange={(e) => setInterviews(items => items.map(item => item.id === interview.id ? {...item, publicationDate:e.target.value} : item))} className="mt-1 h-10 w-full rounded-md border px-3" /></label>
+                  </div>
                   <label className="block text-sm font-medium">Formato<select value={interview.format} onChange={(event) => setInterviews((items) => items.map((item) => item.id === interview.id ? { ...item, format: event.target.value as MateriaInterview["format"] } : item))} className="mt-1 h-10 w-full rounded-md border px-3"><option value="text">Texto, com perguntas e respostas</option><option value="youtube">Vídeo do YouTube</option><option value="audio">Áudio anexado</option></select></label>
                   <div className="space-y-2">
                     <span className="block text-sm font-medium">Capa da entrevista</span>

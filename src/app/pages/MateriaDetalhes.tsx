@@ -22,7 +22,14 @@ type MateriaUI = {
   categoria: string;
   conteudo: string;
   contentBlocks: MateriaContentBlock[];
-  interviews: Array<{ id: string; title: string; format: "text" | "youtube" | "audio"; youtubeUrl: string; audioUrl?: string; transcript?: string; thumbnailUrl?: string; questions: Array<{ question: string; answer: string }> }>;
+  interviews: Array<{
+    id: string; title: string; format: "text" | "youtube" | "audio"; youtubeUrl: string;
+    youtubeLinks?: string[]; audioUrl?: string; transcript?: string; thumbnailUrl?: string;
+    questions: Array<{ question: string; answer: string }>;
+    intervieweeName?: string; role?: string; theme?: string; community?: string; municipality?: string;
+    interviewer?: string; authorship?: string; quotes?: Array<{ text: string; timecode?: string }>;
+    chapters?: Array<{ title: string; timecode: string }>;
+  }>;
   hashtags: string[];
   audioUrl: string;
   photoCredits: string;
@@ -635,16 +642,27 @@ export function MateriaDetalhes() {
   }, [activeGalleryIndex, galeria.length]);
 
   if (interviewId) {
-    const videoId = selectedInterview?.format === "youtube" ? getYouTubeVideoId(selectedInterview.youtubeUrl) : null;
+    const interviewVideoUrls = selectedInterview?.format === "youtube"
+      ? Array.from(new Set([selectedInterview.youtubeUrl, ...(selectedInterview.youtubeLinks || [])].filter(Boolean)))
+      : [];
+    const videoIds = interviewVideoUrls.map(getYouTubeVideoId).filter((value): value is string => Boolean(value));
     return <main className="min-h-screen bg-white py-12 sm:py-16">
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <Link to={`/materias/${encodeURIComponent(m.slug || m.id)}`} className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-[#0F7A3E] hover:underline"><ArrowLeft className="h-4 w-4" />Voltar à matéria</Link>
         {loading ? <p className="text-gray-500">Carregando entrevista…</p> : !materia || !selectedInterview ? <p className="text-gray-500">Entrevista não encontrada.</p> : <article>
           <p className="mb-4 text-sm font-semibold text-[#0F7A3E]">Entrevista · {m.titulo}</p>
           <h1 className="mb-7 text-2xl font-bold leading-tight text-gray-950 sm:text-3xl">{/^entrevista\s+com\s+/i.test(selectedInterview.title || "") ? selectedInterview.title : `Entrevista com ${selectedInterview.title || "entrevistado(a)"}`}</h1>
-          {selectedInterview.format === "youtube" ? (videoId
-            ? <div className="aspect-video overflow-hidden rounded-xl"><iframe className="h-full w-full" src={`https://www.youtube.com/embed/${videoId}?rel=0`} title={selectedInterview.title || "Entrevista no YouTube"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div>
-            : <p className="text-red-700">Link do YouTube inválido ou não reconhecido.</p>) : null}
+          {(selectedInterview.intervieweeName || selectedInterview.role || selectedInterview.theme || selectedInterview.community || selectedInterview.municipality) ? <div className="mb-6 rounded-xl bg-gray-50 p-4 text-sm text-gray-700">
+            {selectedInterview.intervieweeName ? <p className="font-semibold text-gray-950">{selectedInterview.intervieweeName}</p> : null}
+            {selectedInterview.role ? <p>{selectedInterview.role}</p> : null}
+            {selectedInterview.theme ? <p className="mt-2"><strong>Tema:</strong> {selectedInterview.theme}</p> : null}
+            {(selectedInterview.community || selectedInterview.municipality) ? <p><strong>Território:</strong> {[selectedInterview.community, selectedInterview.municipality].filter(Boolean).join(" · ")}</p> : null}
+          </div> : null}
+          {selectedInterview.format === "youtube" ? (videoIds.length
+            ? <div className="space-y-5">{videoIds.map((videoId, index) => <div key={videoId} className="space-y-2"><h2 className="font-semibold text-gray-900">{videoIds.length > 1 ? `Vídeo ${index + 1}` : "Entrevista em vídeo"}</h2><div className="aspect-video overflow-hidden rounded-xl"><iframe className="h-full w-full" src={`https://www.youtube.com/embed/${videoId}?rel=0`} title={selectedInterview.title || "Entrevista no YouTube"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div></div>)}</div>
+            : <p className="text-gray-600">Os vídeos desta entrevista serão adicionados em breve.</p>) : null}
+          {selectedInterview.quotes?.length ? <section className="mt-6 space-y-3">{selectedInterview.quotes.map((quote, index) => <blockquote key={index} className="border-l-4 border-[#0F7A3E] bg-gray-50 px-4 py-3 text-gray-800"><p>“{quote.text}”</p>{quote.timecode ? <p className="mt-1 text-xs text-gray-500">Minutagem: {quote.timecode}</p> : null}</blockquote>)}</section> : null}
+          {selectedInterview.chapters?.length ? <section className="mt-6 rounded-xl border p-4"><h2 className="font-semibold text-gray-950">Capítulos</h2><ul className="mt-2 space-y-1 text-sm text-gray-700">{selectedInterview.chapters.map((chapter, index) => <li key={index}><strong>{chapter.timecode}</strong> · {chapter.title}</li>)}</ul></section> : null}
           {selectedInterview.format === "audio" && selectedInterview.audioUrl ? <section className="rounded-xl border bg-gray-50 p-4"><h2 className="mb-3 font-semibold">Ouça a entrevista</h2><audio controls preload="none" className="w-full"><source src={selectedInterview.audioUrl} />Seu navegador não suporta áudio.</audio></section> : null}
           {selectedInterview.transcript ? <details className="mt-5 rounded-xl border p-4"><summary className="cursor-pointer font-semibold text-[#0F7A3E]">Ler transcrição</summary><div className="mt-3 whitespace-pre-wrap leading-relaxed text-gray-700">{selectedInterview.transcript}</div></details> : null}
           {selectedInterview.format === "text" ? <div className="mt-6 space-y-6">{selectedInterview.questions.map((pair, index) => <section key={index}><h2 className="font-semibold text-gray-950">{pair.question}</h2><p className="mt-2 whitespace-pre-wrap leading-relaxed text-gray-700">{pair.answer}</p></section>)}</div> : null}
