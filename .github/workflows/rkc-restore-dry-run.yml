@@ -35,10 +35,16 @@ jobs:
           TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location \
+          status=$(curl --silent --show-error --location -w '%{http_code}' \
             -H "Authorization: Bearer ${TOKEN}" \
             "https://rkc-restore-gateway.redekalungacomunicacoes.workers.dev/backup" \
-            --output backup.sql.gz
+            --output gateway-response.bin)
+          echo "Gateway HTTP status: ${status}"
+          if [ "${status}" != "200" ]; then
+            head -c 500 gateway-response.bin || true
+            exit 1
+          fi
+          mv gateway-response.bin backup.sql.gz
           echo "Downloaded bytes: $(stat -c%s backup.sql.gz)"
           echo "7740266b81dee072f1aa39af52e8320383b4cf98901a4a820dd5c5f852ffc19d  backup.sql.gz" | sha256sum --check
           gzip --test backup.sql.gz
