@@ -42,7 +42,7 @@ test('native article images receive progressive enhancement and early preload', 
 test('media origin is preconnected before the app starts requesting images', async () => {
   const html = await read('index.html');
   assert.match(html, /rel="preconnect" href="https:\/\/yycfqeymdsjyulexwrlb\.supabase\.co"/);
-  assert.match(html, /rel="dns-prefetch"/);
+  assert.match(html, /rel="dns-prefetch" href="\/\/sutsfnamvlhxrapxnuvp\.supabase\.co"/);
 });
 
 test('article uploads are optimized through the supported custom fetch hook', async () => {
