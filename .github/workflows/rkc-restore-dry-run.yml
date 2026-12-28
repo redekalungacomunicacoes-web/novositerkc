@@ -58,7 +58,7 @@ jobs:
                   if i == 0:
                       first = line.strip()
                   s = line.strip()
-                  if s.startswith(r"\\connect "):
+                  if s.startswith(r"\connect "):
                       connects.append(s)
                   if re.match(r"CREATE TABLE ", s, re.I): counts["create_table"] += 1
                   if re.match(r"COPY ", s, re.I): counts["copy"] += 1
