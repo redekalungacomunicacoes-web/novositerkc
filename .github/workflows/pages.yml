@@ -30,6 +30,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: https://sutsfnamvlhxrapxnuvp.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_HZGKuMiPQCcD_1P-g67kvw_lT0Rm-Kg
+      VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1dHNmbmFtdmxoeHJhcHhudXZwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0NjkxOTEsImV4cCI6MjExNDA0NTE5MX0.oF2gMMhdSg0xTiq5bygagQi5teg3Kx9Yx7-NoaiSMXg
     steps:
       - uses: actions/checkout@v4
 
