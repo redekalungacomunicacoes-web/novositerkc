@@ -73,7 +73,7 @@ jobs:
             -H 'Access-Control-Request-Headers: authorization, apikey, content-type, x-client-info' \
             "$base/functions/v1/site-popup-track")"
           [[ "$status" == "200" ]]
-          grep -Eiq '^access-control-allow-origin:[[:space:]]*\\*' "$tmp/preflight-headers"
+          grep -Fqi 'Access-Control-Allow-Origin: *' "$tmp/preflight-headers"
           grep -Eiq '^access-control-allow-methods:.*POST' "$tmp/preflight-headers"
           for header in authorization apikey content-type x-client-info; do
             grep -Eiq "^access-control-allow-headers:.*${header}" "$tmp/preflight-headers"
