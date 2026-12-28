@@ -3,7 +3,14 @@ on:
   pull_request:
     paths:
       - 'src/lib/siteDrive.ts'
+      - 'src/lib/supabase.ts'
       - 'src/lib/footerSettings.ts'
+      - 'src/lib/projectDrive.ts'
+      - 'src/lib/siteSettings.ts'
+      - 'src/app/repositories/projectRepository.ts'
+      - 'src/app/components/SitePopup.tsx'
+      - 'index.html'
+      - 'public/service-worker.js'
       - 'src/app/pages/admin/AdminConfiguracoes.tsx'
       - 'src/app/pages/admin/AdminQuemSomos.tsx'
       - 'supabase/functions/**'
@@ -29,3 +36,46 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno check --config supabase/functions/drive-files/deno.json supabase/functions/drive-files/index.ts
+
+      - name: Verify production Drive media payloads and popup CORS
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://sutsfnamvlhxrapxnuvp.supabase.co"
+          tmp="$(mktemp -d)"
+          check_image() {
+            local label="$1"
+            local slug="$2"
+            curl --fail --silent --show-error --location --max-time 30 \
+              -D "$tmp/headers" -o "$tmp/image" \
+              "$base/functions/v1/drive-media?id=$slug"
+            local response_type
+            response_type="$(awk 'BEGIN { IGNORECASE=1 } /^content-type:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print }' "$tmp/headers" | tail -n 1)"
+            local detected_type
+            detected_type="$(file --brief --mime-type "$tmp/image")"
+            [[ "$response_type" == image/* ]]
+            [[ "$detected_type" == image/* ]]
+            [[ -s "$tmp/image" ]]
+            echo "OK $label: $response_type; payload=$detected_type"
+          }
+          check_image "Oficina de Comunicação Kalunga" "projetos-7e40f0f3-f73a-4f1e-aae6-b3b98e782a06-cover_card"
+          check_image "KaluCast" "projeto-f55b2c92-c8fb-4335-b835-325f3228aa0e"
+          check_image "Jornal Kalunga" "projetos-7adeab75-d030-4de5-89bf-5727ad52f157-cover"
+          check_image "A voz da comunidade LGBTQIAPN+" "projetos-9aa5c494-6ed2-4513-b8e2-38d3dbe544d1-cover"
+          check_image "Favicon" "site-favicon-c390245a27594c8c80f30805060675893cf18ab4ad8bc52dbaceae48f7d6b5ce"
+          check_image "Logo do rodapé" "site-logo-1ce32ef50955091167b53a904f5af562188e4e00a95075039d0051d295906c16"
+          check_image "Popup brigadista" "materia-86bb1ae8-9829-46d4-a0fe-3e58feaa6952"
+          check_image "Popup KaluCast" "site-banner-b23dd21400a7c9da454e1aa43350b11eed10dfeb4fb9c9730c0214386327c486"
+          check_image "Popup história Kalunga" "materia-1_PT4oE4gL-oIsS8fF0ChHu8J2xO5xKxO"
+          status="$(curl --silent --show-error --max-time 20 -o "$tmp/preflight-body" -D "$tmp/preflight-headers" -w '%{http_code}' -X OPTIONS \
+            -H 'Origin: https://kalungacomunicacoes.org' \
+            -H 'Access-Control-Request-Method: POST' \
+            -H 'Access-Control-Request-Headers: authorization, apikey, content-type, x-client-info' \
+            "$base/functions/v1/site-popup-track")"
+          [[ "$status" == "200" ]]
+          grep -Eiq '^access-control-allow-origin:[[:space:]]*\\*' "$tmp/preflight-headers"
+          grep -Eiq '^access-control-allow-methods:.*POST' "$tmp/preflight-headers"
+          for header in authorization apikey content-type x-client-info; do
+            grep -Eiq "^access-control-allow-headers:.*${header}" "$tmp/preflight-headers"
+          done
+          echo "OK site-popup-track OPTIONS: HTTP $status with expected CORS headers"
