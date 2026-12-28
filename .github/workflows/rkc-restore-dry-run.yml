@@ -114,6 +114,23 @@ jobs:
             echo "Repository secret DATABASE_URL is missing."
             exit 1
           fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          raw = os.environ["DATABASE_URL"]
+          parsed = urlsplit(raw)
+          info = {
+              "scheme": parsed.scheme or "missing",
+              "host_present": bool(parsed.hostname),
+              "port_present": parsed.port is not None if parsed.port else False,
+              "username_present": parsed.username is not None,
+              "password_present": parsed.password is not None,
+              "database_present": bool(parsed.path.strip("/")),
+          }
+          print("DATABASE_URL format check (values hidden):", info)
+          if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
+              raise SystemExit("DATABASE_URL must be a complete PostgreSQL URI copied from Supabase Connect. Secret value was not printed.")
+          PY
           psql "${DATABASE_URL}" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
             --command="SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');"
 
