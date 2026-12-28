@@ -50,7 +50,7 @@ jobs:
               -D "$tmp/headers" -o "$tmp/image" \
               "$base/functions/v1/drive-media?id=$slug"
             local response_type
-            response_type="$(awk 'BEGIN { IGNORECASE=1 } /^content-type:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print }' "$tmp/headers" | tail -n 1)"
+            response_type="$(grep -i '^content-type:' "$tmp/headers" | tail -n 1 | sed -E 's/^[^:]*:[[:space:]]*//; s/\r$//')"
             local detected_type
             detected_type="$(file --brief --mime-type "$tmp/image")"
             [[ "$response_type" == image/* ]]
