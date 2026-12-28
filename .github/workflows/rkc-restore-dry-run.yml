@@ -1,0 +1,109 @@
+name: RKC database backup dry-run
+
+on:
+  push:
+    branches:
+      - codex/rkc-restore-dry-run
+    paths:
+      - .github/workflows/rkc-restore-dry-run.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rkc-restore-dry-run
+  cancel-in-progress: false
+
+jobs:
+  inspect-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obtain short-lived GitHub OIDC token
+        id: oidc
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('rkc-restore-rkc');
+            core.setSecret(token);
+            core.setOutput('token', token);
+
+      - name: Download private backup through authenticated gateway
+        env:
+          TOKEN: ${{ steps.oidc.outputs.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${TOKEN}" \
+            "https://rkc-restore-gateway.redekalungacomunicacoes.workers.dev/backup" \
+            --output backup.sql.gz
+          echo "Downloaded bytes: $(stat -c%s backup.sql.gz)"
+          echo "7740266b81dee072f1aa39af52e8320383b4cf98901a4a820dd5c5f852ffc19d  backup.sql.gz" | sha256sum --check
+          gzip --test backup.sql.gz
+          gzip --decompress --stdout backup.sql.gz > backup.sql
+
+      - name: Inspect dump without connecting to Supabase
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from collections import Counter
+          p = "backup.sql"
+          counts = Counter()
+          connects = []
+          first = ""
+          with open(p, "r", encoding="utf-8", errors="strict") as f:
+              for i, line in enumerate(f):
+                  if i == 0:
+                      first = line.strip()
+                  s = line.strip()
+                  if s.startswith(r"\\connect "):
+                      connects.append(s)
+                  if re.match(r"CREATE TABLE ", s, re.I): counts["create_table"] += 1
+                  if re.match(r"COPY ", s, re.I): counts["copy"] += 1
+                  if re.match(r"CREATE FUNCTION ", s, re.I): counts["create_function"] += 1
+                  if re.match(r"CREATE POLICY ", s, re.I): counts["create_policy"] += 1
+                  if re.match(r"CREATE TRIGGER ", s, re.I): counts["create_trigger"] += 1
+                  if re.match(r"CREATE ROLE ", s, re.I): counts["create_role"] += 1
+                  if re.match(r"CREATE SCHEMA ", s, re.I): counts["create_schema"] += 1
+                  if re.match(r"CREATE EXTENSION ", s, re.I): counts["create_extension"] += 1
+                  if s.startswith("COPY public."): counts["public_copy"] += 1
+                  if s.startswith("COPY auth."): counts["auth_copy"] += 1
+                  if s.startswith("COPY storage."): counts["storage_copy"] += 1
+          if "PostgreSQL database cluster dump" not in first:
+              raise SystemExit("Unexpected dump header")
+          report = {
+              "dump_header": first,
+              "connect_directives": connects,
+              "counts": dict(counts),
+              "safe_mode": "inspection only; no database connection or SQL execution"
+          }
+          print(json.dumps(report, indent=2, ensure_ascii=False))
+          with open("inspection-report.json", "w") as out:
+              json.dump(report, out, indent=2, ensure_ascii=False)
+          with open("inspection-report.md", "w") as out:
+              out.write("# RKC backup inspection\n\n")
+              out.write("- Dump header: " + first + "\n")
+              out.write("- SQL execution: **not performed**\n")
+              out.write("- Database connection: **not opened**\n\n")
+              out.write("## Object counts\n")
+              for k, v in sorted(counts.items()):
+                  out.write(f"- {k}: {v}\n")
+              out.write("\n## Connection directives\n")
+              for item in connects:
+                  out.write(f"- `{item}`\n")
+          PY
+
+      - name: Publish inspection summary
+        run: cat inspection-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload inspection report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: rkc-backup-inspection
+          path: |
+            inspection-report.json
+            inspection-report.md
+          if-no-files-found: error
+          retention-days: 3
