@@ -1,4 +1,4 @@
-name: RKC database backup and selective-restore dry-run
+name: RKC database backup and selective-restore pipeline
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/rkc-restore-dry-run.yml
       - scripts/rkc_selective_restore.py
+      - scripts/restore-apply-trigger.txt
   workflow_dispatch:
 
 permissions:
@@ -59,12 +60,10 @@ jobs:
           python3 - <<'PY'
           import json, re
           from collections import Counter
-          p = "backup.sql"
           counts = Counter()
           connects = []
           first = ""
-          header_found = False
-          with open(p, "r", encoding="utf-8", errors="strict") as f:
+          with open("backup.sql", "r", encoding="utf-8", errors="strict") as f:
               for i, line in enumerate(f):
                   if i == 0:
                       first = line.strip()
@@ -78,33 +77,12 @@ jobs:
                   if re.match(r"CREATE FUNCTION ", s, re.I): counts["create_function"] += 1
                   if re.match(r"CREATE POLICY ", s, re.I): counts["create_policy"] += 1
                   if re.match(r"CREATE TRIGGER ", s, re.I): counts["create_trigger"] += 1
-                  if re.match(r"CREATE ROLE ", s, re.I): counts["create_role"] += 1
-                  if re.match(r"CREATE SCHEMA ", s, re.I): counts["create_schema"] += 1
-                  if re.match(r"CREATE EXTENSION ", s, re.I): counts["create_extension"] += 1
-                  if s.startswith("COPY public."): counts["public_copy"] += 1
-                  if s.startswith("COPY auth."): counts["auth_copy"] += 1
-                  if s.startswith("COPY storage."): counts["storage_copy"] += 1
-          if not header_found:
-              raise SystemExit("PostgreSQL cluster dump marker not found in the first 20 lines")
-          report = {
-              "dump_header": first,
-              "connect_directives": connects,
-              "counts": dict(counts),
-              "safe_mode": "backup inspection only; no SQL execution in this step"
-          }
-          print(json.dumps(report, indent=2, ensure_ascii=False))
+          if "PostgreSQL database cluster dump" not in open("backup.sql", encoding="utf-8").read(2048):
+              raise SystemExit("Invalid PostgreSQL dump header")
+          report = {"dump_header": first, "connect_directives": connects, "counts": dict(counts)}
           with open("inspection-report.json", "w") as out:
               json.dump(report, out, indent=2, ensure_ascii=False)
-          with open("inspection-report.md", "w") as out:
-              out.write("# RKC backup inspection\n\n")
-              out.write("- Dump header: " + first + "\n")
-              out.write("- SQL execution in inspection step: not performed\n\n")
-              out.write("## Object counts\n")
-              for k, v in sorted(counts.items()):
-                  out.write(f"- {k}: {v}\n")
-              out.write("\n## Connection directives found in source dump\n")
-              for item in connects:
-                  out.write(f"- {item}\n")
+          print(json.dumps(report, indent=2, ensure_ascii=False))
           PY
 
       - name: Build guarded selective restore package
@@ -112,17 +90,6 @@ jobs:
           set -euo pipefail
           python3 scripts/rkc_selective_restore.py backup.sql
           cat selective-restore-report.json
-          {
-            echo "## Selective restore package"
-            echo
-            echo "- Generated from the checksum-verified backup."
-            echo "- Contains application schema/data plus Auth users and identities."
-            echo "- Excludes managed schemas, sessions/tokens, Storage, Vault secrets and Cron jobs."
-            echo "- SQL has not been executed in this step."
-            echo
-            echo "JSON report follows:"
-            cat selective-restore-report.json
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify destination database connection (read-only)
         env:
@@ -134,22 +101,6 @@ jobs:
             echo "Repository secret DATABASE_URL is missing."
             exit 1
           fi
-          python3 - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-          parsed = urlsplit(os.environ["DATABASE_URL"])
-          info = {
-              "scheme": parsed.scheme or "missing",
-              "host_present": bool(parsed.hostname),
-              "port_present": parsed.port is not None if parsed.port else False,
-              "username_present": parsed.username is not None,
-              "password_present": parsed.password is not None,
-              "database_present": bool(parsed.path.strip("/")),
-          }
-          print("DATABASE_URL format check (values hidden):", info)
-          if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
-              raise SystemExit("DATABASE_URL is not a complete PostgreSQL URI. Secret value was not printed.")
-          PY
           psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
             --command="SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');"
 
@@ -165,33 +116,171 @@ jobs:
             echo
             echo "ROLLBACK;"
           } > selective-restore-dry-run.sql
-          echo "Running transactional validation; all DDL and data changes will be rolled back."
           psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --quiet \
             --file=selective-restore-dry-run.sql
           echo "Selective restore validation passed; transaction rolled back."
 
-      - name: Publish final summary
-        if: always()
-        run: |
-          {
-            echo
-            echo "## Validation result"
-            if [ "${{ job.status }}" = "success" ]; then
-              echo "- Selective restore SQL completed inside a transaction and was rolled back."
-              echo "- Destination database remains unchanged."
-            else
-              echo "- Validation did not complete successfully; no restore was committed."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload reports only
+      - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: rkc-selective-restore-validation
           path: |
             inspection-report.json
-            inspection-report.md
             selective-restore-report.json
           if-no-files-found: warn
           retention-days: 3
+
+  apply-selective-restore:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[APPLY-RKC-RESTORE]')
+    needs: inspect-backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout isolated restore branch
+        uses: actions/checkout@v4
+
+      - name: Obtain short-lived GitHub OIDC token
+        id: oidc
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('rkc-restore-rkc');
+            core.setSecret(token);
+            core.setOutput('token', token);
+
+      - name: Download and verify private backup
+        env:
+          TOKEN: ${{ steps.oidc.outputs.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --location -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://rkc-restore-gateway.redekalungacomunicacoes.workers.dev/backup" \
+            --output gateway-response.bin)
+          if [ "$status" != "200" ]; then
+            echo "Private backup gateway returned HTTP $status."
+            exit 1
+          fi
+          mv gateway-response.bin backup.sql.gz
+          echo "7740266b81dee072f1aa39af52e8320383b4cf98901a4a820dd5c5f852ffc19d  backup.sql.gz" | sha256sum --check
+          gzip --test backup.sql.gz
+          gzip --decompress --stdout backup.sql.gz > backup.sql
+
+      - name: Build selective restore package
+        run: |
+          set -euo pipefail
+          python3 scripts/rkc_selective_restore.py backup.sql
+
+      - name: Apply with empty-target guard and in-transaction verification
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
+        run: |
+          set -euo pipefail
+          {
+            echo "BEGIN;"
+            cat <<'SQL'
+          DO $$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public') THEN
+              RAISE EXCEPTION 'Restore aborted: target public schema is not empty';
+            END IF;
+            IF EXISTS (SELECT 1 FROM auth.users) OR EXISTS (SELECT 1 FROM auth.identities) THEN
+              RAISE EXCEPTION 'Restore aborted: target Auth users or identities are not empty';
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname IN ('maintenance','task_workflow_private')) THEN
+              RAISE EXCEPTION 'Restore aborted: application-private schema already exists';
+            END IF;
+          END
+          $$;
+          SQL
+            cat selective-restore.sql
+            cat <<'SQL'
+          DO $$
+          DECLARE
+            t record;
+            n bigint;
+            public_tables bigint;
+            public_rows bigint := 0;
+            maintenance_tables bigint;
+            maintenance_rows bigint := 0;
+            policies bigint;
+            triggers bigint;
+            rls_tables bigint;
+            views bigint;
+            public_functions bigint;
+            private_functions bigint;
+          BEGIN
+            SELECT count(*) INTO public_tables FROM pg_tables WHERE schemaname = 'public';
+            FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+              EXECUTE format('SELECT count(*) FROM public.%I', t.tablename) INTO n;
+              public_rows := public_rows + n;
+            END LOOP;
+            SELECT count(*) INTO maintenance_tables FROM pg_tables WHERE schemaname = 'maintenance';
+            FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'maintenance' LOOP
+              EXECUTE format('SELECT count(*) FROM maintenance.%I', t.tablename) INTO n;
+              maintenance_rows := maintenance_rows + n;
+            END LOOP;
+            SELECT count(*) INTO policies FROM pg_policies WHERE schemaname = 'public';
+            SELECT count(*) INTO triggers
+              FROM pg_trigger tr JOIN pg_class c ON c.oid = tr.tgrelid
+              JOIN pg_namespace ns ON ns.oid = c.relnamespace
+              WHERE ns.nspname = 'public' AND NOT tr.tgisinternal;
+            SELECT count(*) INTO rls_tables
+              FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace
+              WHERE ns.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity;
+            SELECT count(*) INTO views FROM pg_views WHERE schemaname = 'public';
+            SELECT count(*) INTO public_functions
+              FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+              WHERE ns.nspname = 'public' AND p.prokind = 'f';
+            SELECT count(*) INTO private_functions
+              FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace
+              WHERE ns.nspname = 'task_workflow_private' AND p.prokind = 'f';
+
+            IF public_tables <> 97 OR public_rows <> 11800 THEN
+              RAISE EXCEPTION 'Public verification failed: tables %, rows %', public_tables, public_rows;
+            END IF;
+            IF maintenance_tables <> 5 OR maintenance_rows <> 602 THEN
+              RAISE EXCEPTION 'Maintenance verification failed: tables %, rows %', maintenance_tables, maintenance_rows;
+            END IF;
+            IF (SELECT count(*) FROM auth.users) <> 11 OR (SELECT count(*) FROM auth.identities) <> 11 THEN
+              RAISE EXCEPTION 'Auth verification failed';
+            END IF;
+            IF public_functions <> 96 OR private_functions <> 5 OR views <> 5 THEN
+              RAISE EXCEPTION 'Functions/views verification failed: public %, private %, views %', public_functions, private_functions, views;
+            END IF;
+            IF policies <> 196 OR triggers <> 69 OR rls_tables <> 97 THEN
+              RAISE EXCEPTION 'Security verification failed: policies %, triggers %, RLS tables %', policies, triggers, rls_tables;
+            END IF;
+            IF (SELECT count(*) FROM public.materias) <> 65
+              OR (SELECT count(*) FROM public.materia_galeria) <> 134
+              OR (SELECT count(*) FROM public.projetos) <> 5
+              OR (SELECT count(*) FROM public.projeto_galeria) <> 147
+              OR (SELECT count(*) FROM public.drive_files) <> 814
+              OR (SELECT count(*) FROM public.equipe) <> 9
+              OR (SELECT count(*) FROM public.tasks) <> 25
+              OR (SELECT count(*) FROM public.page_views) <> 9823 THEN
+              RAISE EXCEPTION 'Core RKC table counts do not match the verified backup';
+            END IF;
+            RAISE NOTICE 'RKC_RESTORE_VERIFIED public_tables=% public_rows=% maintenance_tables=% maintenance_rows=% auth_users=11 auth_identities=11 functions=101 views=5 policies=196 triggers=69 rls_tables=97',
+              public_tables, public_rows, maintenance_tables, maintenance_rows;
+          END
+          $$;
+          COMMIT;
+          SQL
+          } > selective-restore-apply.sql
+          echo "Starting guarded restore. Transaction commits only if every count and security check passes."
+          psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 \
+            --file=selective-restore-apply.sql
+          echo "RKC selective database restore committed and verified."
+
+      - name: Record restore completion
+        if: success()
+        run: |
+          {
+            echo "## RKC database restore"
+            echo "- Selective restore committed after in-transaction validation."
+            echo "- Target schema and data counts matched the verified backup."
+            echo "- Supabase-managed schemas, Storage blobs, Vault secrets and Cron jobs were not overwritten."
+          } >> "$GITHUB_STEP_SUMMARY"
