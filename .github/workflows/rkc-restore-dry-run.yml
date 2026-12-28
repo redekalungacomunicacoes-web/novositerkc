@@ -59,10 +59,13 @@ jobs:
           counts = Counter()
           connects = []
           first = ""
+          header_found = False
           with open(p, "r", encoding="utf-8", errors="strict") as f:
               for i, line in enumerate(f):
                   if i == 0:
                       first = line.strip()
+                  if i < 20 and "PostgreSQL database cluster dump" in line:
+                      header_found = True
                   s = line.strip()
                   if s.startswith(r"\connect "):
                       connects.append(s)
@@ -77,8 +80,8 @@ jobs:
                   if s.startswith("COPY public."): counts["public_copy"] += 1
                   if s.startswith("COPY auth."): counts["auth_copy"] += 1
                   if s.startswith("COPY storage."): counts["storage_copy"] += 1
-          if "PostgreSQL database cluster dump" not in first:
-              raise SystemExit("Unexpected dump header")
+          if not header_found:
+              raise SystemExit("PostgreSQL cluster dump marker not found in the first 20 lines")
           report = {
               "dump_header": first,
               "connect_directives": connects,
