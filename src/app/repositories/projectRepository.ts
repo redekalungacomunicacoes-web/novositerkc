@@ -31,6 +31,15 @@ export type ProjetoGaleriaRecord = {
   url: string;
 };
 
+function normalizeProjectPayload(payload: Partial<ProjetoRecord>): Partial<ProjetoRecord> {
+  const next = { ...payload };
+  for (const key of ["capa_url", "cover_card_path"] as const) {
+    const value = next[key];
+    if (typeof value === "string") next[key] = normalizeRkcMediaUrl(value);
+  }
+  return next;
+}
+
 export function resolveProjectMediaUrl(rawValue: string | null | undefined): string {
   const raw = (rawValue || "").trim();
   if (!raw) return "";
@@ -53,11 +62,11 @@ export async function getProjetoGaleria(projetoId: string, tipo?: "image" | "vid
 }
 
 export async function createProjeto(payload: Partial<ProjetoRecord>) {
-  return supabase.from("projetos").insert(payload).select("*").single();
+  return supabase.from("projetos").insert(normalizeProjectPayload(payload)).select("*").single();
 }
 
 export async function updateProjeto(id: string, payload: Partial<ProjetoRecord>) {
-  return supabase.from("projetos").update(payload).eq("id", id).select("*").single();
+  return supabase.from("projetos").update(normalizeProjectPayload(payload)).eq("id", id).select("*").single();
 }
 
 export async function deleteProjeto(id: string) {
@@ -65,7 +74,7 @@ export async function deleteProjeto(id: string) {
 }
 
 export async function createProjetoMidia(payload: ProjetoGaleriaRecord) {
-  return supabase.from("projeto_galeria").insert(payload);
+  return supabase.from("projeto_galeria").insert({ ...payload, url: normalizeRkcMediaUrl(payload.url) });
 }
 
 export async function deleteProjetoMidia(id: string) {
