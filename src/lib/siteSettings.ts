@@ -1,5 +1,5 @@
 // src/lib/siteSettings.ts
-import { supabase } from "@/lib/supabase";
+import { normalizeRkcMediaUrl, supabase } from "@/lib/supabase";
 
 export type SiteSettings = {
   home_banner_image_url: string | null;
@@ -58,15 +58,15 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   if (error) throw error;
 
   return {
-    home_banner_image_url: data?.home_banner_image_url ?? null,
+    home_banner_image_url: data?.home_banner_image_url ? normalizeRkcMediaUrl(data.home_banner_image_url) : null,
     home_banner_title: data?.home_banner_title ?? null,
     home_banner_subtitle: data?.home_banner_subtitle ?? null,
 
-    home_territory_image_url: data?.home_territory_image_url ?? null,
+    home_territory_image_url: data?.home_territory_image_url ? normalizeRkcMediaUrl(data.home_territory_image_url) : null,
     home_territory_title: data?.home_territory_title ?? null,
     home_territory_subtitle: data?.home_territory_subtitle ?? null,
 
-    about_team_image_url: data?.about_team_image_url ?? null,
+    about_team_image_url: data?.about_team_image_url ? normalizeRkcMediaUrl(data.about_team_image_url) : null,
     about_team_title: data?.about_team_title ?? null,
     about_team_subtitle: data?.about_team_subtitle ?? null,
 
@@ -78,7 +78,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     seo_keywords: data?.seo_keywords ?? null,
     seo_og_title: data?.seo_og_title ?? null,
     seo_og_description: data?.seo_og_description ?? null,
-    seo_og_image: data?.seo_og_image ?? null,
+    seo_og_image: data?.seo_og_image ? normalizeRkcMediaUrl(data.seo_og_image) : null,
     seo_indexation: data?.seo_indexation ?? "index",
   };
 }
@@ -92,9 +92,14 @@ export async function getHomeBannerUrl(): Promise<string | null> {
 }
 
 export async function updateSiteSettings(patch: Partial<SiteSettings>) {
+  const normalizedPatch = { ...patch };
+  for (const key of ["home_banner_image_url", "home_territory_image_url", "about_team_image_url", "seo_og_image"] as const) {
+    const value = normalizedPatch[key];
+    if (typeof value === "string") normalizedPatch[key] = normalizeRkcMediaUrl(value);
+  }
   const { data, error } = await supabase
     .from("site_settings")
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...normalizedPatch, updated_at: new Date().toISOString() })
     .eq("singleton", true)
     .select(
       `
