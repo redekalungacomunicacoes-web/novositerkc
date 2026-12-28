@@ -38,12 +38,18 @@ test('ICO is limited to the favicon category',()=>{
  assert.equal(site.validSiteImage(ico,'image/x-icon','banner'),false);
 });
 test('logo/favicon resolver preserves Drive URLs and still supports old Storage paths',async()=>{
- const client=moduleUrl('export const supabase={storage:{from:bucket=>({getPublicUrl:path=>({data:{publicUrl:`storage://${bucket}/${path}`}})})}};');
+ const client=moduleUrl('export const normalizeRkcMediaUrl=value=>{if(!value)return "";try{const url=new URL(value);if(url.hostname==="yycfqeymdsjyulexwrlb.supabase.co"&&url.pathname==="/functions/v1/drive-media"){url.hostname="test.supabase.co";return url.toString();}return value;}catch{return value;}};export const supabase={storage:{from:bucket=>({getPublicUrl:path=>({data:{publicUrl:`storage://${bucket}/${path}`}})})}};');
  const uploader=moduleUrl('export const uploadSiteImage=async()=>"";');
  const footerSource=(await readFile('src/lib/footerSettings.ts','utf8')).replace('"@/lib/supabase"',JSON.stringify(client)).replace('"@/lib/siteDrive"',JSON.stringify(uploader));
  const footer=await import(moduleUrl(ts.transpileModule(footerSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText));
  const drive='https://test.supabase.co/functions/v1/drive-media?id=logo';
  assert.equal(footer.buildPublicStorageUrl(drive),drive);
+ const legacy='https://yycfqeymdsjyulexwrlb.supabase.co/functions/v1/drive-media?id=logo&variant=card';
+ assert.equal(footer.buildPublicStorageUrl(legacy),'https://test.supabase.co/functions/v1/drive-media?id=logo&variant=card');
+ const external='https://cdn.example.com/logo.png';
+ assert.equal(footer.buildPublicStorageUrl(external),external);
+ const signedStorage='https://yycfqeymdsjyulexwrlb.supabase.co/storage/v1/object/sign/site-assets/logo.png?token=keep';
+ assert.equal(footer.buildPublicStorageUrl(signedStorage),signedStorage);
  assert.equal(footer.buildPublicStorageUrl('footer/logo.png'),'storage://site-assets/footer/logo.png');
  assert.equal(footer.buildPublicStorageUrl(null),'');
 });

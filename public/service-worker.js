@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "rkc-pwa-";
-const CACHE_NAME = "rkc-pwa-v1";
+const CACHE_NAME = "rkc-pwa-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

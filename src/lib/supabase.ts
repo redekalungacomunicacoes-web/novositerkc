@@ -7,6 +7,30 @@ const supabaseApiKey = (
   import.meta.env.VITE_SUPABASE_ANON_KEY
 ) as string;
 
+const LEGACY_SUPABASE_MEDIA_HOST = "yycfqeymdsjyulexwrlb.supabase.co";
+
+/**
+ * Corrige somente URLs antigas do endpoint público drive-media.
+ * URLs externas e URLs assinadas do Storage permanecem intactas.
+ */
+export function normalizeRkcMediaUrl(value: string | null | undefined): string {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    const current = new URL(supabaseUrl);
+    if (
+      url.hostname !== LEGACY_SUPABASE_MEDIA_HOST ||
+      url.pathname !== "/functions/v1/drive-media"
+    ) return value;
+
+    url.protocol = current.protocol;
+    url.host = current.host;
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
+
 function resolveRequestUrl(input: RequestInfo | URL) {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.href;

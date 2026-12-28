@@ -31,7 +31,20 @@ verify_jwt = true
 
 [functions.drive-files]
 verify_jwt = true
+import_map = "./functions/drive-files/deno.json"
+entrypoint = "./functions/drive-files/index.ts"
 
+# Public image delivery is read-only and validates public media IDs in the function.
+[functions.drive-media]
+verify_jwt = false
+
+# Contact submission requires a valid Supabase API JWT (the public anon key).
+[functions.contact-submit]
+verify_jwt = true
+
+# Scheduled collector is invoked by GitHub Actions with the project's service_role JWT.
+[functions.radar-editais]
+verify_jwt = true
 
 # Public analytics endpoints. They accept only opaque IDs/event enums and write through service-role RPCs.
 [functions.newsletter-track-open]

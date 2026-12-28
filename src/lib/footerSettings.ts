@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { normalizeRkcMediaUrl, supabase } from "@/lib/supabase";
 import { uploadSiteImage } from "@/lib/siteDrive";
 
 export const FOOTER_DESCRIPTION_MAX_CHARS = 160;
@@ -68,8 +68,13 @@ export async function getFooterSettings(): Promise<FooterSettings> {
 
 export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
   const current = await getFooterSettings();
+  const normalizedPatch = { ...patch };
+  for (const key of ["footer_logo_path", "favicon_path"] as const) {
+    const value = normalizedPatch[key];
+    if (typeof value === "string") normalizedPatch[key] = normalizeRkcMediaUrl(value);
+  }
   const payload = {
-    ...patch,
+    ...normalizedPatch,
     updated_at: new Date().toISOString(),
   };
 
@@ -97,7 +102,7 @@ export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
 
 export function buildPublicStorageUrl(path: string | null | undefined, bucket = FOOTER_STORAGE_BUCKET) {
   if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
+  if (/^https?:\/\//i.test(path)) return normalizeRkcMediaUrl(path);
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return data.publicUrl;
 }

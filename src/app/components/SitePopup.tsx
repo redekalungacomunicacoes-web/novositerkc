@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ExternalLink, X } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { normalizeRkcMediaUrl, supabase } from "@/lib/supabase";
 
 type Popup = {
   id: string;
@@ -138,7 +138,7 @@ export function SitePopup() {
             />
           </div>
         ) : popup.image_url ? (
-          <img src={popup.image_url} alt="" className="h-[230px] w-full object-cover sm:h-[250px]" />
+          <img src={normalizeRkcMediaUrl(popup.image_url)} alt="" className="h-[230px] w-full object-cover sm:h-[250px]" />
         ) : null}
 
         <div className="p-4 sm:p-5">
