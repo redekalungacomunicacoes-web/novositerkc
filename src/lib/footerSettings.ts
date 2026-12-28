@@ -68,8 +68,13 @@ export async function getFooterSettings(): Promise<FooterSettings> {
 
 export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
   const current = await getFooterSettings();
+  const normalizedPatch = { ...patch };
+  for (const key of ["footer_logo_path", "favicon_path"] as const) {
+    const value = normalizedPatch[key];
+    if (typeof value === "string") normalizedPatch[key] = normalizeRkcMediaUrl(value);
+  }
   const payload = {
-    ...patch,
+    ...normalizedPatch,
     updated_at: new Date().toISOString(),
   };
 
