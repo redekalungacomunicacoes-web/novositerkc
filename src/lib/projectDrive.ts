@@ -1,9 +1,9 @@
-import { supabase } from "@/lib/supabase";
+import { normalizeRkcMediaUrl, supabase } from "@/lib/supabase";
 import { optimizeMateriaImageForUpload } from "@/lib/materiaMediaOptimization";
 
 export function projectDriveSlug(raw: string): string | null {
   try {
-    const url = new URL(raw);
+    const url = new URL(normalizeRkcMediaUrl(raw));
     const origin = new URL(supabase.storage.from("projetos").getPublicUrl("_").data.publicUrl).origin;
     return url.origin === origin && url.pathname === "/functions/v1/drive-media" ? url.searchParams.get("id") : null;
   } catch { return null; }
