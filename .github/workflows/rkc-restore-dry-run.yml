@@ -104,6 +104,19 @@ jobs:
                   out.write(f"- `{item}`\n")
           PY
 
+      - name: Verify destination database connection (read-only)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "Repository secret DATABASE_URL is missing."
+            exit 1
+          fi
+          psql "${DATABASE_URL}" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
+            --command="SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');"
+
       - name: Publish inspection summary
         run: cat inspection-report.md >> "$GITHUB_STEP_SUMMARY"
 
