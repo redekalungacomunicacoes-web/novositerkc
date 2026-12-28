@@ -31,6 +31,8 @@ verify_jwt = true
 
 [functions.drive-files]
 verify_jwt = true
+import_map = "./functions/drive-files/deno.json"
+entrypoint = "./functions/drive-files/index.ts"
 
 # Public image delivery is read-only and validates public media IDs in the function.
 [functions.drive-media]
