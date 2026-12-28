@@ -50,25 +50,23 @@ for meta, body in chunks:
         continue
     name, kind, schema, owner = meta
     if (schema, kind) in allowed:
-        # Exclude extension-owned objects/grants from public, notably citext.
         if kind in ("ACL", "DEFAULT ACL") and owner != "postgres":
             continue
         selected.append((meta, body))
     elif schema == "auth" and kind == "TABLE DATA" and name in ("users", "identities"):
         selected.append((meta, body))
 
-# Create schemas/types/sequences/tables/functions first; insert users before identities,
-# then application data; add constraints/indexes/views/security/triggers/policies last.
+# Identity-sequence sections contain ALTER TABLE and therefore follow table creation.
+# Standalone sequences are also created before functions that call nextval().
 priority = {
-    "SCHEMA": 0, "TYPE": 1, "SEQUENCE": 2, "TABLE": 3, "FUNCTION": 4,
+    "SCHEMA": 0, "TYPE": 1, "TABLE": 2, "SEQUENCE": 3, "FUNCTION": 4,
     "CONSTRAINT": 10, "FK CONSTRAINT": 11, "INDEX": 12, "VIEW": 13,
     "ROW SECURITY": 14, "TRIGGER": 15, "POLICY": 16,
     "COMMENT": 17, "ACL": 17, "DEFAULT ACL": 17,
     "SEQUENCE OWNED BY": 8, "SEQUENCE SET": 9,
 }
 def order(item):
-    meta = item[0]
-    name, kind, schema, owner = meta
+    name, kind, schema, owner = item[0]
     if kind == "TABLE DATA" and schema == "auth" and name == "users":
         p = 5
     elif kind == "TABLE DATA" and schema == "auth" and name == "identities":
