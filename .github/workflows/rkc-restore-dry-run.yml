@@ -36,15 +36,15 @@ jobs:
 
       - name: Download private backup through authenticated gateway
         env:
-          TOKEN: \${{ steps.oidc.outputs.token }}
+          TOKEN: ${{ steps.oidc.outputs.token }}
         run: |
           set -euo pipefail
           status=$(curl --silent --show-error --location -w '%{http_code}' \
-            -H "Authorization: Bearer \${TOKEN}" \
+            -H "Authorization: Bearer $TOKEN" \
             "https://rkc-restore-gateway.redekalungacomunicacoes.workers.dev/backup" \
             --output gateway-response.bin)
-          echo "Gateway HTTP status: \${status}"
-          if [ "\${status}" != "200" ]; then
+          echo "Gateway HTTP status: $status"
+          if [ "$status" != "200" ]; then
             head -c 500 gateway-response.bin || true
             exit 1
           fi
@@ -126,11 +126,11 @@ jobs:
 
       - name: Verify destination database connection (read-only)
         env:
-          DATABASE_URL: \${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PGSSLMODE: require
         run: |
           set -euo pipefail
-          if [ -z "\${DATABASE_URL:-}" ]; then
+          if [ -z "$DATABASE_URL" ]; then
             echo "Repository secret DATABASE_URL is missing."
             exit 1
           fi
@@ -150,12 +150,12 @@ jobs:
           if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname or not parsed.path.strip("/"):
               raise SystemExit("DATABASE_URL is not a complete PostgreSQL URI. Secret value was not printed.")
           PY
-          psql "\${DATABASE_URL}" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
+          psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --tuples-only --no-align \
             --command="SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE');"
 
       - name: Validate full selective restore inside a rolled-back transaction
         env:
-          DATABASE_URL: \${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PGSSLMODE: require
         run: |
           set -euo pipefail
@@ -166,7 +166,7 @@ jobs:
             echo "ROLLBACK;"
           } > selective-restore-dry-run.sql
           echo "Running transactional validation; all DDL and data changes will be rolled back."
-          psql "\${DATABASE_URL}" --no-psqlrc --set=ON_ERROR_STOP=1 --quiet \
+          psql "$DATABASE_URL" --no-psqlrc --set=ON_ERROR_STOP=1 --quiet \
             --file=selective-restore-dry-run.sql
           echo "Selective restore validation passed; transaction rolled back."
 
@@ -176,7 +176,7 @@ jobs:
           {
             echo
             echo "## Validation result"
-            if [ "\${{ job.status }}" = "success" ]; then
+            if [ "${{ job.status }}" = "success" ]; then
               echo "- Selective restore SQL completed inside a transaction and was rolled back."
               echo "- Destination database remains unchanged."
             else
