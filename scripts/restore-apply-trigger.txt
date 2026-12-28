@@ -1,0 +1,1 @@
+Authorized execution marker for the guarded RKC selective database restore. The restore workflow independently verifies the destination is empty and validates all expected counts inside the same transaction before commit.
