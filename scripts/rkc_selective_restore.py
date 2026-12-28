@@ -9,14 +9,9 @@ from pathlib import Path
 source = Path(sys.argv[1] if len(sys.argv) > 1 else "backup.sql")
 output = Path("selective-restore.sql")
 report_path = Path("selective-restore-report.json")
-
 text = source.read_text(encoding="utf-8", errors="strict")
-marker = re.compile(
-    r"^-- (?:Name|Data for Name): (.*?); Type: ([^;]+); Schema: ([^;]+); Owner: (.*?)(?:\r?\n)?$"
-)
-chunks = []
-current = []
-metadata = None
+marker = re.compile(r"^-- (?:Name|Data for Name): (.*?); Type: ([^;]+); Schema: ([^;]+); Owner: (.*?)(?:\r?\n)?$")
+chunks, current, metadata = [], [], None
 for line in text.splitlines(keepends=True):
     match = marker.match(line)
     if match:
@@ -36,14 +31,11 @@ allowed = {
     ("public", "CONSTRAINT"), ("public", "FK CONSTRAINT"), ("public", "INDEX"),
     ("public", "ROW SECURITY"), ("public", "TRIGGER"), ("public", "POLICY"),
     ("public", "COMMENT"), ("public", "ACL"), ("public", "DEFAULT ACL"),
-    ("maintenance", "SCHEMA"), ("maintenance", "TABLE"),
-    ("maintenance", "TABLE DATA"), ("maintenance", "CONSTRAINT"),
-    ("maintenance", "ROW SECURITY"), ("maintenance", "INDEX"),
-    ("maintenance", "COMMENT"), ("maintenance", "ACL"),
-    ("task_workflow_private", "SCHEMA"), ("task_workflow_private", "FUNCTION"),
-    ("task_workflow_private", "ACL"),
+    ("maintenance", "TABLE"), ("maintenance", "TABLE DATA"),
+    ("maintenance", "CONSTRAINT"), ("maintenance", "ROW SECURITY"),
+    ("maintenance", "INDEX"), ("maintenance", "COMMENT"), ("maintenance", "ACL"),
+    ("task_workflow_private", "FUNCTION"), ("task_workflow_private", "ACL"),
 }
-
 selected = []
 for meta, body in chunks:
     if not meta:
@@ -53,11 +45,14 @@ for meta, body in chunks:
         if kind in ("ACL", "DEFAULT ACL") and owner != "postgres":
             continue
         selected.append((meta, body))
+    elif kind == "SCHEMA" and schema == "-" and name in ("maintenance", "task_workflow_private"):
+        selected.append((meta, body))
+    elif kind == "ACL" and schema == "-" and name == "SCHEMA task_workflow_private" and owner == "postgres":
+        selected.append((meta, body))
     elif schema == "auth" and kind == "TABLE DATA" and name in ("users", "identities"):
         selected.append((meta, body))
 
 # Identity-sequence sections contain ALTER TABLE and therefore follow table creation.
-# Standalone sequences are also created before functions that call nextval().
 priority = {
     "SCHEMA": 0, "TYPE": 1, "TABLE": 2, "SEQUENCE": 3, "FUNCTION": 4,
     "CONSTRAINT": 10, "FK CONSTRAINT": 11, "INDEX": 12, "VIEW": 13,
@@ -91,7 +86,6 @@ SET check_function_bodies = false;
 SET row_security = off;
 """
 body = "\n".join(chunk for _, chunk in selected)
-
 forbidden = [
     r"^\\connect", r"^\\restrict", r"^\\unrestrict", r"^CREATE ROLE",
     r"^ALTER ROLE", r"^CREATE EXTENSION", r"^CREATE DATABASE",
@@ -102,10 +96,7 @@ for pattern in forbidden:
         raise SystemExit("Unsafe statement found in filtered restore: " + pattern)
 
 copy_counts = {}
-copy_pattern = re.compile(
-    r"^COPY ([\w]+)\.([\w]+) \([^\n]*\) FROM stdin;\n(.*?)^\\\.\s*$",
-    re.M | re.S,
-)
+copy_pattern = re.compile(r"^COPY ([\w]+)\.([\w]+) \([^\n]*\) FROM stdin;\n(.*?)^\\\.\s*$", re.M | re.S)
 for match in copy_pattern.finditer(body):
     key = match.group(1) + "." + match.group(2)
     copy_counts[key] = sum(1 for row in match.group(3).splitlines() if row)
@@ -139,6 +130,7 @@ report = {
     "views": sum(1 for meta, _ in selected if meta[1] == "VIEW"),
     "policies": sum(1 for meta, _ in selected if meta[1] == "POLICY"),
     "triggers": sum(1 for meta, _ in selected if meta[1] == "TRIGGER"),
+    "schemas_created": [meta[0] for meta, _ in selected if meta[1] == "SCHEMA"],
     "sql_execution_performed": False,
 }
 report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
