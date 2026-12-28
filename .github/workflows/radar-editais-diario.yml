@@ -40,7 +40,7 @@ jobs:
           catch { fail('O segredo nao contem um JWT legivel. Confira Legacy API Keys > service_role no projeto RKC.'); }
           if (claims.role !== 'service_role') fail('O JWT configurado nao possui o papel service_role.');
           if (typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now()) fail('O JWT service_role esta expirado.');
-          if (claims.ref && claims.ref !== 'yycfqeymdsjyulexwrlb') fail('A credencial pertence a outro projeto Supabase.');
+          if (claims.ref && claims.ref !== 'sutsfnamvlhxrapxnuvp') fail('A credencial pertence a outro projeto Supabase.');
           console.log('Formato e papel do JWT validados, sem expor segredo.');
           NODE
       - name: Pesquisar oportunidades oficiais
@@ -53,7 +53,7 @@ jobs:
             --header "apikey: $RKC_SUPABASE_SERVICE_ROLE_KEY" \
             --header "Content-Type: application/json" \
             --data '{}' \
-            "https://yycfqeymdsjyulexwrlb.supabase.co/functions/v1/radar-editais" \
+            "https://sutsfnamvlhxrapxnuvp.supabase.co/functions/v1/radar-editais" \
             -o radar-response.json; then
             node -e 'const fs=require("fs");let message="Resposta não identificada";try{const x=JSON.parse(fs.readFileSync("radar-response.json","utf8"));message=String(x.message||x.error||x.msg||x.code||message)}catch{}const secret=process.env.RKC_SUPABASE_SERVICE_ROLE_KEY||"";if(secret)message=message.replaceAll(secret,"[redacted]");console.error("::error::Resposta do Supabase: "+message.slice(0,150));'
             exit 1
