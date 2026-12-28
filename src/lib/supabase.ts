@@ -2,7 +2,10 @@ import { createClient } from "@supabase/supabase-js";
 import { optimizeMateriaDriveForm } from "@/lib/materiaMediaOptimization";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+const supabaseApiKey = (
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+  import.meta.env.VITE_SUPABASE_ANON_KEY
+) as string;
 
 function resolveRequestUrl(input: RequestInfo | URL) {
   if (typeof input === "string") return input;
@@ -35,7 +38,7 @@ async function optimizedSupabaseFetch(input: RequestInfo | URL, init?: RequestIn
   return fetch(input, nextInit);
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const supabase = createClient(supabaseUrl, supabaseApiKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
