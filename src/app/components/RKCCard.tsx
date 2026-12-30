@@ -47,7 +47,7 @@ export function RKCCardImage({
   loading = 'lazy',
   fetchPriority = 'low',
   sizes = '(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw',
-  preloadMargin = '1200px 0px',
+  preloadMargin = '650px 0px',
   className,
   ...props
 }: RKCCardImageProps) {
