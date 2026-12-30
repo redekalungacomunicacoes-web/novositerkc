@@ -11,22 +11,23 @@ test('article detail prioritizes hero and lazily loads secondary images', async 
   assert.match(source, /fetchpriority="low"/);
 });
 
-test('card images use progressive loading before entering the viewport', async () => {
+test('card images use progressive loading with a reduced preload distance', async () => {
   const card = await read('src/app/components/RKCCard.tsx');
   const progressive = await read('src/app/components/RKCProgressiveImage.tsx');
   assert.match(card, /RKCProgressiveImage/);
-  assert.match(card, /preloadMargin = '1200px 0px'/);
+  assert.match(card, /preloadMargin = '650px 0px'/);
   assert.match(progressive, /IntersectionObserver/);
   assert.match(progressive, /decoding="async"/);
   assert.match(progressive, /animate-pulse/);
   assert.match(progressive, /transition-opacity/);
 });
 
-test('first article row is warmed without eagerly loading the whole archive', async () => {
+test('only the lead article image is eager and the archive uses a reduced preload distance', async () => {
   const source = await read('src/app/pages/Materias.tsx');
-  assert.match(source, /const firstRow = index < 3/);
+  assert.match(source, /const firstRow = index === 0/);
   assert.match(source, /loading=\{firstRow \? 'eager' : 'lazy'\}/);
-  assert.match(source, /preloadMargin="1400px 0px"/);
+  assert.match(source, /fetchPriority=\{index === 0 \? 'high' : firstRow \? 'auto' : 'low'\}/);
+  assert.match(source, /preloadMargin="650px 0px"/);
 });
 
 test('native article images receive progressive enhancement and early preload', async () => {

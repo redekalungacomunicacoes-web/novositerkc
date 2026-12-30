@@ -27,7 +27,16 @@ export type SiteSettings = {
   seo_indexation: "index" | "noindex" | null;
 };
 
+const SITE_SETTINGS_CACHE_TTL_MS = 30_000;
+let siteSettingsCache: { value: SiteSettings; expiresAt: number } | null = null;
+let siteSettingsRequest: Promise<SiteSettings> | null = null;
+
 export async function getSiteSettings(): Promise<SiteSettings> {
+  const now = Date.now();
+  if (siteSettingsCache && siteSettingsCache.expiresAt > now) return siteSettingsCache.value;
+  if (siteSettingsRequest) return siteSettingsRequest;
+
+  siteSettingsRequest = (async () => {
   const { data, error } = await supabase
     .from("site_settings")
     .select(
@@ -57,7 +66,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 
   if (error) throw error;
 
-  return {
+  const value: SiteSettings = {
     home_banner_image_url: data?.home_banner_image_url ? normalizeRkcMediaUrl(data.home_banner_image_url) : null,
     home_banner_title: data?.home_banner_title ?? null,
     home_banner_subtitle: data?.home_banner_subtitle ?? null,
@@ -81,6 +90,15 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     seo_og_image: data?.seo_og_image ? normalizeRkcMediaUrl(data.seo_og_image) : null,
     seo_indexation: data?.seo_indexation ?? "index",
   };
+  siteSettingsCache = { value, expiresAt: Date.now() + SITE_SETTINGS_CACHE_TTL_MS };
+  return value;
+  })();
+
+  try {
+    return await siteSettingsRequest;
+  } finally {
+    siteSettingsRequest = null;
+  }
 }
 
 export async function getHomeBannerUrl(): Promise<string | null> {
@@ -126,5 +144,6 @@ export async function updateSiteSettings(patch: Partial<SiteSettings>) {
     .maybeSingle();
 
   if (error) throw error;
+  siteSettingsCache = null;
   return data;
 }
