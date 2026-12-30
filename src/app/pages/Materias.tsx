@@ -157,7 +157,7 @@ export function Materias() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
               {materiasFiltradas.map((materia, index) => {
-                const firstRow = index < 3;
+                const firstRow = index === 0;
                 return (
                   <RKCCard
                     key={materia.id}
@@ -172,7 +172,7 @@ export function Materias() {
                         aspectRatio="square"
                         loading={firstRow ? 'eager' : 'lazy'}
                         fetchPriority={index === 0 ? 'high' : firstRow ? 'auto' : 'low'}
-                        preloadMargin="1400px 0px"
+                        preloadMargin="650px 0px"
                         sizes="(min-width: 1280px) 33vw, (min-width: 768px) 50vw, 100vw"
                       />
                     </Link>
