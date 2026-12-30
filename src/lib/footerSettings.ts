@@ -54,7 +54,16 @@ function normalize(data?: Partial<FooterSettings> | null): FooterSettings {
   };
 }
 
+const FOOTER_SETTINGS_CACHE_TTL_MS = 30_000;
+let footerSettingsCache: { value: FooterSettings; expiresAt: number } | null = null;
+let footerSettingsRequest: Promise<FooterSettings> | null = null;
+
 export async function getFooterSettings(): Promise<FooterSettings> {
+  const now = Date.now();
+  if (footerSettingsCache && footerSettingsCache.expiresAt > now) return footerSettingsCache.value;
+  if (footerSettingsRequest) return footerSettingsRequest;
+
+  footerSettingsRequest = (async () => {
   const { data, error } = await supabase
     .from("configuracoes_site")
     .select(FOOTER_COLUMNS)
@@ -63,7 +72,16 @@ export async function getFooterSettings(): Promise<FooterSettings> {
     .maybeSingle();
 
   if (error) throw error;
-  return normalize(data);
+  const value = normalize(data);
+  footerSettingsCache = { value, expiresAt: Date.now() + FOOTER_SETTINGS_CACHE_TTL_MS };
+  return value;
+  })();
+
+  try {
+    return await footerSettingsRequest;
+  } finally {
+    footerSettingsRequest = null;
+  }
 }
 
 export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
@@ -87,6 +105,7 @@ export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
       .maybeSingle();
 
     if (error) throw error;
+    footerSettingsCache = null;
     return normalize(data);
   }
 
@@ -97,6 +116,7 @@ export async function upsertFooterSettings(patch: Partial<FooterSettings>) {
     .maybeSingle();
 
   if (error) throw error;
+  footerSettingsCache = null;
   return normalize(data);
 }
 
